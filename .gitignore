@@ -1,0 +1,64 @@
+# General OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Compiled binaries
+*.exe
+*.dll
+*.so
+*.dylib
+*.lib
+*.a
+*.out
+*.app
+*.pdb
+*.idb
+*.exp
+*.obj
+*.dll.recipe
+*.ilk
+*.recipe
+
+# Build and intermediate files
+/build/
+/bin/
+/obj/
+/Debug/
+/Release/
+/x64/
+/x86/
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+CMakeScripts/
+cmake_install.cmake
+Makefile
+*.cmake
+*.vcxproj*
+*.sln
+*.dir/
+
+# Visual Studio specific
+.vscode/
+.vs/
+*.user
+*.ncb
+*.sdf
+*.opendb
+*.VC.db
+*.VC.opendb
+*.suo
+*.ipch
+*.cache
+*.log
+*.tlog
+*.code-workspace
+
+# Render outputs
+tests/*
+!tests/.gitkeep
+*.ppm
+*.exr
+*.hdr

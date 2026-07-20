@@ -7,10 +7,13 @@ GPU-accelerated wavefront path tracer written in C++20 + CUDA, targeting NVIDIA 
 ## Build & Run
 
 ```powershell
+git clone --recurse-submodules https://github.com/devsw-prayas/WavefrontPathTracer.git
 cmake -B build
 cmake --build build --config Release
 .\build\Release\WavefrontPathTracer.exe
 ```
+
+If you already cloned without `--recurse-submodules`, run `git submodule update --init` first.
 
 Running the executable renders all four demo scenes below in sequence and writes each as a PPM to `tests/`. All images are **raw linear output** (gamma 2.2 only, no tone mapping).
 
@@ -112,7 +115,7 @@ Rays are swapped (`raysA ↔ raysB`) after each bounce, up to a configurable max
 
 ## Dependencies
 
-- [NexusBVH](external/NexusBVH) (MIT) — GPU BVH2 builder (H-PLOC), bundled under `external/`
+- [NexusBVH](https://github.com/devsw-prayas/NexusBVH-FlashPath) (MIT) — GPU BVH2 builder (H-PLOC) by [StokastX](https://github.com/StokastX/NexusBVH), pulled in as a git submodule under `external/`
 - CUDA Toolkit (SM_86 target)
 
 ## License

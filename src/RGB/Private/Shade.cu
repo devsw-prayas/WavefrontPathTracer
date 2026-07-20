@@ -448,7 +448,7 @@ namespace BsSLT::FlashPath::RGB {
 							}
 						} else if (mat.type == MaterialType::Dielectric && mat.roughness >= 1e-3f) {
 							float  etaI  = ray.m_IorCurr;
-							float  etaT  = entering ? mat.ior : 1.f;
+							float  etaT  = entering ? mat.ior : RGBMatHelpers::dequantizeIor(ray.m_OuterIorQ);
 							float  alpha = mat.roughness * mat.roughness;
 							float  a2    = alpha * alpha;
 							float3 T, B;
@@ -541,7 +541,7 @@ namespace BsSLT::FlashPath::RGB {
 							}
 						} else if (mat.type == MaterialType::Dielectric && mat.roughness >= 1e-3f) {
 							float  etaI  = ray.m_IorCurr;
-							float  etaT  = entering ? mat.ior : 1.f;
+							float  etaT  = entering ? mat.ior : RGBMatHelpers::dequantizeIor(ray.m_OuterIorQ);
 							float3 wo_d  = -ray.m_Direction;
 							float3 T_d, B_d;
 							RGBMatHelpers::buildONB(normal, T_d, B_d);
@@ -604,7 +604,7 @@ namespace BsSLT::FlashPath::RGB {
 			ray.m_Throughput *= F * D * G2 * wi_l.z / fmaxf(bsdfPdf, 1e-7f);
 		} else if (mat.type == MaterialType::Dielectric) {
 			float  etaI = ray.m_IorCurr;
-			float  etaT = entering ? mat.ior : 1.f;
+			float  etaT = entering ? mat.ior : RGBMatHelpers::dequantizeIor(ray.m_OuterIorQ);
 			float  eta  = etaI / etaT;
 
 			float3 T, B;
@@ -636,10 +636,18 @@ namespace BsSLT::FlashPath::RGB {
 						wi = wt;
 						float etaRatio = etaT / etaI;
 						ray.m_Throughput *= etaRatio * etaRatio;
-						ray.m_IorCurr    = etaT;
 						bsdfPdf          = 1.f - F;
 						outOrigin        = Core::offsetRay(hitPoint, -normal);
-						ray.m_MediumIdx  = entering ? mat.m_MediumIdx : 0u;
+						if (entering) {
+							ray.m_OuterIorQ      = RGBMatHelpers::quantizeIor(ray.m_IorCurr);
+							ray.m_OuterMediumIdx = ray.m_MediumIdx;
+							ray.m_MediumIdx      = mat.m_MediumIdx;
+						} else {
+							ray.m_MediumIdx      = ray.m_OuterMediumIdx;
+							ray.m_OuterIorQ       = RGBMatHelpers::quantizeIor(1.f);
+							ray.m_OuterMediumIdx  = 0u;
+						}
+						ray.m_IorCurr = etaT;
 					}
 				}
 				ray.flags |= RAY_FLAG_DELTA;
@@ -681,9 +689,17 @@ namespace BsSLT::FlashPath::RGB {
 					ray.m_Throughput *= 4.f * G2 * woDotH / fmaxf(G1wo, 1e-7f);
 					bsdfPdf = (1.f - F_mf) * D * G1wo * (etaT * etaT) * wtDotH
 					          / fmaxf(4.f * wo_l.z * dw * dw, 1e-7f);
-					ray.m_IorCurr   = etaT;
 					outOrigin       = hitPoint - normal * 1e-4f;
-					ray.m_MediumIdx = entering ? mat.m_MediumIdx : 0u;
+					if (entering) {
+						ray.m_OuterIorQ      = RGBMatHelpers::quantizeIor(ray.m_IorCurr);
+						ray.m_OuterMediumIdx = ray.m_MediumIdx;
+						ray.m_MediumIdx      = mat.m_MediumIdx;
+					} else {
+						ray.m_MediumIdx      = ray.m_OuterMediumIdx;
+						ray.m_OuterIorQ       = RGBMatHelpers::quantizeIor(1.f);
+						ray.m_OuterMediumIdx  = 0u;
+					}
+					ray.m_IorCurr = etaT;
 				}
 			}
 

@@ -129,6 +129,108 @@ inline void appendCornellSphere(
         push(pt(stacks-1,j), pt(stacks,0), pt(stacks-1,(j+1)%slices));
 }
 
+// Open floor + optional backdrop wall (no ceiling/side walls) — for scenes that shouldn't
+// read as a boxed-in Cornell room. Floor spans [-halfExtent,halfExtent] in XZ at y=floorY;
+// the backdrop wall (if included) sits at z=-halfExtent, spanning y=[floorY, floorY+wallHeight].
+inline void appendOpenFloor(
+    std::vector<float3>&        pos,
+    std::vector<float3>&        norms,
+    std::vector<NXB::Triangle>& tris,
+    std::vector<uint16_t>&      matIds,
+    uint16_t matFloor, uint16_t matBack,
+    float halfExtent = 2.f, float floorY = -1.f, float wallHeight = 2.f,
+    bool includeBackWall = true)
+{
+    cornellAppendQuad(pos, norms, tris, matIds,
+        {-halfExtent, floorY, -halfExtent}, {halfExtent, floorY, -halfExtent},
+        {halfExtent, floorY, halfExtent}, {-halfExtent, floorY, halfExtent},
+        {0.f, 1.f, 0.f}, matFloor);
+
+    if (includeBackWall) {
+        cornellAppendQuad(pos, norms, tris, matIds,
+            {-halfExtent, floorY, -halfExtent}, {-halfExtent, floorY + wallHeight, -halfExtent},
+            {halfExtent, floorY + wallHeight, -halfExtent}, {halfExtent, floorY, -halfExtent},
+            {0.f, 0.f, 1.f}, matBack);
+    }
+}
+
+// Axis-aligned box with independent per-axis half-extents (unlike appendCube's uniform
+// size) — for book-spine / shelf-plank shapes that aren't cubic. All 6 faces outward-facing.
+inline void appendBox(
+    std::vector<float3>&        pos,
+    std::vector<float3>&        norms,
+    std::vector<NXB::Triangle>& tris,
+    std::vector<uint16_t>&      matIds,
+    float3 center, float3 halfExtents, uint16_t matId)
+{
+    float3 h = halfExtents;
+    float3 c[8] = {
+        {center.x-h.x, center.y-h.y, center.z-h.z}, {center.x+h.x, center.y-h.y, center.z-h.z},
+        {center.x+h.x, center.y-h.y, center.z+h.z}, {center.x-h.x, center.y-h.y, center.z+h.z},
+        {center.x-h.x, center.y+h.y, center.z-h.z}, {center.x+h.x, center.y+h.y, center.z-h.z},
+        {center.x+h.x, center.y+h.y, center.z+h.z}, {center.x-h.x, center.y+h.y, center.z+h.z},
+    };
+    cornellAppendQuad(pos, norms, tris, matIds, c[0], c[3], c[2], c[1], {0.f,-1.f, 0.f}, matId); // bottom
+    cornellAppendQuad(pos, norms, tris, matIds, c[4], c[5], c[6], c[7], {0.f, 1.f, 0.f}, matId); // top
+    cornellAppendQuad(pos, norms, tris, matIds, c[3], c[2], c[6], c[7], {0.f, 0.f, 1.f}, matId); // front (+z)
+    cornellAppendQuad(pos, norms, tris, matIds, c[1], c[0], c[4], c[5], {0.f, 0.f,-1.f}, matId); // back (-z)
+    cornellAppendQuad(pos, norms, tris, matIds, c[2], c[1], c[5], c[6], {1.f, 0.f, 0.f}, matId); // right (+x)
+    cornellAppendQuad(pos, norms, tris, matIds, c[0], c[4], c[7], c[3], {-1.f,0.f, 0.f}, matId); // left (-x)
+}
+
+// Axis-aligned solid cube, all 6 faces outward-facing. Building block for appendMengerSponge.
+inline void appendCube(
+    std::vector<float3>&        pos,
+    std::vector<float3>&        norms,
+    std::vector<NXB::Triangle>& tris,
+    std::vector<uint16_t>&      matIds,
+    float3 center, float size, uint16_t matId)
+{
+    float h = size * 0.5f;
+    float3 c[8] = {
+        {center.x-h, center.y-h, center.z-h}, {center.x+h, center.y-h, center.z-h},
+        {center.x+h, center.y-h, center.z+h}, {center.x-h, center.y-h, center.z+h},
+        {center.x-h, center.y+h, center.z-h}, {center.x+h, center.y+h, center.z-h},
+        {center.x+h, center.y+h, center.z+h}, {center.x-h, center.y+h, center.z+h},
+    };
+    cornellAppendQuad(pos, norms, tris, matIds, c[0], c[3], c[2], c[1], {0.f,-1.f, 0.f}, matId); // bottom
+    cornellAppendQuad(pos, norms, tris, matIds, c[4], c[5], c[6], c[7], {0.f, 1.f, 0.f}, matId); // top
+    cornellAppendQuad(pos, norms, tris, matIds, c[3], c[2], c[6], c[7], {0.f, 0.f, 1.f}, matId); // front (+z)
+    cornellAppendQuad(pos, norms, tris, matIds, c[1], c[0], c[4], c[5], {0.f, 0.f,-1.f}, matId); // back (-z)
+    cornellAppendQuad(pos, norms, tris, matIds, c[2], c[1], c[5], c[6], {1.f, 0.f, 0.f}, matId); // right (+x)
+    cornellAppendQuad(pos, norms, tris, matIds, c[0], c[4], c[7], c[3], {-1.f,0.f, 0.f}, matId); // left (-x)
+}
+
+// Procedural Menger sponge, built by recursive subdivision instead of the sphere/quad helpers —
+// stresses the BVH with genuine geometric complexity. Each level splits a cube into a 3x3x3 grid
+// of sub-cubes and keeps 20 of 27 (drops the center + the 6 face-center cubes). depth=0 emits a
+// single solid cube (the recursion base case); depth=2 (~400 cubes, ~4800 tris) is a good default.
+inline void appendMengerSponge(
+    std::vector<float3>&        pos,
+    std::vector<float3>&        norms,
+    std::vector<NXB::Triangle>& tris,
+    std::vector<uint16_t>&      matIds,
+    float3 center, float size, int depth, uint16_t matId)
+{
+    if (depth <= 0) {
+        appendCube(pos, norms, tris, matIds, center, size, matId);
+        return;
+    }
+    float sub = size / 3.f;
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j)
+            for (int k = 0; k < 3; ++k) {
+                int midCount = (i == 1) + (j == 1) + (k == 1);
+                if (midCount >= 2) continue; // drop center cube + 6 face-center cubes
+                float3 subCenter = {
+                    center.x + (i - 1) * sub,
+                    center.y + (j - 1) * sub,
+                    center.z + (k - 1) * sub
+                };
+                appendMengerSponge(pos, norms, tris, matIds, subCenter, sub, depth - 1, matId);
+            }
+}
+
 // Standard Cornell light quad: uses the shared constants above.
 inline void appendCornellLight(
     std::vector<float3>&        pos,

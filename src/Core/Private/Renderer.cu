@@ -110,11 +110,17 @@ namespace BsSLT::FlashPath::Core {
 	void Renderer::rgbRender(const SceneDesc& sd, const RenderSettings& s, const char* outputPath) {
 		const uint32_t W = s.width, H = s.height, NPIX = W * H;
 
-		// Build CPU geometry
+		// Build CPU geometry — custom geometry (if provided) takes precedence over the
+		// CornellVariant-driven builder, so non-Cornell scenes can supply arbitrary geometry.
 		std::vector<float3>        hPos, hNorms;
 		std::vector<NXB::Triangle> hTris;
 		std::vector<uint16_t>      hMatIds;
-		buildCornellGeometry(sd.variant, hPos, hNorms, hTris, hMatIds);
+		if (!sd.customTris.empty()) {
+			hPos = sd.customPos; hNorms = sd.customNorms;
+			hTris = sd.customTris; hMatIds = sd.customMatIds;
+		} else {
+			buildCornellGeometry(sd.variant, hPos, hNorms, hTris, hMatIds);
+		}
 		const uint32_t nV = (uint32_t)hPos.size(), nT = (uint32_t)hTris.size();
 		std::vector<uint32_t> hIdx(nV); for (uint32_t i = 0; i < nV; ++i) hIdx[i] = i;
 
@@ -139,6 +145,13 @@ namespace BsSLT::FlashPath::Core {
 		cudaMemcpy(d_tris,   hTris.data(),   nT * sizeof(NXB::Triangle), cudaMemcpyHostToDevice);
 		cudaMemcpy(d_matIds, hMatIds.data(), nT * sizeof(uint16_t),      cudaMemcpyHostToDevice);
 		cudaMemcpy(d_mats,   hMats.data(),   hMats.size() * sizeof(RGB::Material), cudaMemcpyHostToDevice);
+
+		// Participating media (optional — empty for scenes with no fog)
+		Medium* d_media = nullptr;
+		if (!sd.media.empty()) {
+			cudaMalloc(&d_media, sd.media.size() * sizeof(Medium));
+			cudaMemcpy(d_media, sd.media.data(), sd.media.size() * sizeof(Medium), cudaMemcpyHostToDevice);
+		}
 
 		NXB::BVH2 blas = NXB::BuildBVH2(d_tris, nT);
 		Instance hInst{};
@@ -177,7 +190,8 @@ namespace BsSLT::FlashPath::Core {
 		// Render
 		float4* fb = new float4[NPIX];
 		rgbRendererWavefront(W, H, geom, cam, lightBvh, d_mats, envMap,
-		                     nullptr, 0, fb, 0, s.spp, s.maxBounce, s.rrMinBounce);
+		                     d_media, (uint32_t)sd.media.size(), fb, sd.defaultMediumIdx,
+		                     s.spp, s.maxBounce, s.rrMinBounce);
 
 		// Write PPM: exposureEV + gamma 2.2
 		if (FILE* f = fopen(outputPath, "w")) {
@@ -199,6 +213,7 @@ namespace BsSLT::FlashPath::Core {
 
 		cudaFree(d_pos); cudaFree(d_norms); cudaFree(d_idx);
 		cudaFree(d_tris); cudaFree(d_matIds); cudaFree(d_inst); cudaFree(d_mats);
+		if (d_media) cudaFree(d_media);
 		NXB::FreeDeviceBVH(blas); NXB::FreeDeviceBVH(tlas);
 		FreeLightBVH(lightBvh); FreeEnvMap(envMap);
 	}

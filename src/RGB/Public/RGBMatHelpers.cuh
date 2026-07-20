@@ -142,6 +142,17 @@ namespace BsSLT::FlashPath::RGB {
 			return true;
 		}
 
+		// Quantized IOR for the "outer" medium a dielectric ray must restore on exit.
+		// Range [1.00, 3.55], 0.01 precision — plenty for glass/water/gems, fits in 1 byte
+		// so nested-dielectric tracking costs zero RayRGB struct growth.
+		__device__ __forceinline__ static unsigned char quantizeIor(float ior) {
+			return (unsigned char)fminf(fmaxf((ior - 1.f) * 100.f, 0.f), 255.f);
+		}
+
+		__device__ __forceinline__ static float dequantizeIor(unsigned char q) {
+			return 1.f + (float)q / 100.f;
+		}
+
 		__device__ __forceinline__ static bool sampleGGXVNDFTransmission(
 			float3 wo_l, float alpha, float eta, float2 u, float3& wt_l, float& pdf)
 		{

@@ -3,6 +3,7 @@
 #include "Illuminants.h"
 #include "JohnsonChristy.h"
 #include "MaterialDesc.h"
+#include "Medium.h"
 #include <vector>
 #include <cmath>
 
@@ -18,6 +19,19 @@ struct SceneDesc {
     CornellVariant           variant;
     std::vector<MaterialDesc> mats;
     float3                   envColor = {0.f, 0.f, 0.f};
+
+    // Participating media: media[i] is 1-indexed as medium (i+1); index 0 = vacuum.
+    // defaultMediumIdx seeds every primary ray (e.g. 1 = camera starts inside media[0]'s fog).
+    std::vector<Core::Medium> media;
+    uint8_t                   defaultMediumIdx = 0;
+
+    // Custom geometry escape hatch: when customTris is non-empty, rgbRender uses these
+    // vectors directly instead of regenerating geometry from `variant` via buildCornellGeometry.
+    // Fill via the low-level cornellAppendTri/cornellAppendQuad/appendCornellSphere helpers.
+    std::vector<float3>        customPos;
+    std::vector<float3>        customNorms;
+    std::vector<NXB::Triangle> customTris;
+    std::vector<uint16_t>      customMatIds;
 };
 
 // Shared geometry builder — fills CPU vectors from a CornellVariant.
